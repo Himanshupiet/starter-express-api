@@ -2415,13 +2415,13 @@ module.exports = {
         },
         {
           $group: {
-            _id: null,
-            totalCredit: { $sum: { $toDouble: "$amount" } }, // Sum of all credit amounts
+            _id: "$_id",
+            amount: { $first: { $toDouble: { $ifNull: ["$amount", 0] } } }, // Take invoice amount once per invoice
             cashCredit: {
               $sum: {
                 $cond: [
                   { $eq: [{ $toString: "$invoiceInfo.payment.payModeId" }, "Cash"] },
-                  { $toDouble: "$invoiceInfo.payment.amount" },
+                  { $toDouble: { $ifNull: ["$invoiceInfo.payment.amount", 0] } },
                   0
                 ]
               }
@@ -2429,12 +2429,25 @@ module.exports = {
             onlineCredit: {
               $sum: {
                 $cond: [
-                  { $ne: [{ $toString: "$invoiceInfo.payment.payModeId" }, "Cash"] },
-                  { $toDouble: "$invoiceInfo.payment.amount" },
+                  {
+                    $and: [
+                      { $ne: [{ $ifNull: ["$invoiceInfo.payment.payModeId", null] }, null] },
+                      { $ne: [{ $toString: "$invoiceInfo.payment.payModeId" }, "Cash"] }
+                    ]
+                  },
+                  { $toDouble: { $ifNull: ["$invoiceInfo.payment.amount", 0] } },
                   0
                 ]
               }
             }
+          }
+        },
+        {
+          $group: {
+            _id: null,
+            totalCredit: { $sum: "$amount" }, // Sum of unique credit invoice amounts
+            cashCredit: { $sum: "$cashCredit" },
+            onlineCredit: { $sum: "$onlineCredit" }
           }
         },
         {
